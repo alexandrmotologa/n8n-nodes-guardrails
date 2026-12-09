@@ -3,6 +3,8 @@ import { decryptVault } from '../utils/crypto';
 export interface RehydrateOptions {
   vaultSecret?: string;
   leaveUnmatchedTokens?: boolean;
+  enforceTtl?: boolean;
+  maxAgeSeconds?: number;
 }
 
 export interface RehydrateResult {
@@ -100,7 +102,10 @@ export function rehydrate(
     throw new Error('Missing piiVault token for rehydration');
   }
 
-  const payload = decryptVault(piiVault, options.vaultSecret);
+  const payload = decryptVault(piiVault, options.vaultSecret, {
+    enforceTtl: options.enforceTtl,
+    maxAgeSeconds: options.maxAgeSeconds,
+  });
   const mapping = payload.mapping || {};
 
   let canaryLeaked = false;

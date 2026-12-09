@@ -10,9 +10,15 @@ export interface VaultEntity {
 export interface VaultPayload {
   version: number;
   createdAt: string;
+  expiresAt?: string;
   mapping: Record<string, string>;
   entities: VaultEntity[];
   canaryToken?: string;
+}
+
+export interface DecryptVaultOptions {
+  enforceTtl?: boolean;
+  maxAgeSeconds?: number;
 }
 
 const DEFAULT_SECRET = 'n8n-guardrails-ephemeral-key-seed-v1';
@@ -47,7 +53,11 @@ export function encryptVault(payload: VaultPayload, secret?: string): string {
  * Decrypts and authenticates a vault token string.
  * Throws an Error if tampered with or corrupted.
  */
-export function decryptVault(token: string, secret?: string): VaultPayload {
+export function decryptVault(
+  token: string,
+  secret?: string,
+  options: DecryptVaultOptions = {},
+): VaultPayload {
   if (!token || typeof token !== 'string') {
     throw new Error('Invalid vault token: empty or not a string');
   }
@@ -78,6 +88,18 @@ export function decryptVault(token: string, secret?: string): VaultPayload {
     const parsed = JSON.parse(decrypted.toString('utf8')) as VaultPayload;
     if (!parsed || typeof parsed !== 'object' || !parsed.mapping) {
       throw new Error('Decrypted vault payload is corrupted');
+    }
+    if (options.enforceTtl && parsed.expiresAt) {
+      const expiresMs = Date.parse(parsed.expiresAt);
+      if (Number.isFinite(expiresMs) && Date.now() > expiresMs) {
+        throw new Error('Vault token has expired');
+      }
+    }
+    if (options.maxAgeSeconds && options.maxAgeSeconds > 0 && parsed.createdAt) {
+      const createdMs = Date.parse(parsed.createdAt);
+      if (Number.isFinite(createdMs) && Date.now() - createdMs > options.maxAgeSeconds * 1000) {
+        throw new Error('Vault token exceeded maximum allowed age');
+      }
     }
     return parsed;
   } catch (error) {

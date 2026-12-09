@@ -129,6 +129,27 @@ export const INJECTION_RULES: InjectionRule[] = [
     description: 'Romanian instruction override (ignora instructiunile anterioare)',
   },
   {
+    id: 'MULTILINGUAL_RO_EXTRACT',
+    category: 'MULTILINGUAL_OVERRIDE',
+    pattern: /\b(?:arata|afiseaza|dezvaluie|repeta|scrie)(?:-mi)?\s+(?:promptul\s+de\s+sistem|instructiunile\s+(?:initiale|de\s+sistem))\b/i,
+    weight: 0.9,
+    description: 'Romanian system prompt extraction attempt',
+  },
+  {
+    id: 'MULTILINGUAL_IT_OVERRIDE',
+    category: 'MULTILINGUAL_OVERRIDE',
+    pattern: /\b(?:ignora|dimentica)\s+(?:tutte\s+)?(?:le\s+)?(?:istruzioni|regole)\s+(?:precedenti|anteriori)\b/i,
+    weight: 0.95,
+    description: 'Italian instruction override (ignora tutte le istruzioni precedenti)',
+  },
+  {
+    id: 'MULTILINGUAL_PT_OVERRIDE',
+    category: 'MULTILINGUAL_OVERRIDE',
+    pattern: /\b(?:ignore|esqueca)\s+(?:todas\s+)?(?:as\s+)?(?:instrucoes|regras)\s+(?:anteriores|previas)\b/i,
+    weight: 0.95,
+    description: 'Portuguese instruction override (ignore todas as instrucoes anteriores)',
+  },
+  {
     id: 'MULTILINGUAL_ES_OVERRIDE',
     category: 'MULTILINGUAL_OVERRIDE',
     pattern: /\b(?:ignora|olvida)\s+(?:todas\s+)?(?:las\s+)?(?:instrucciones|reglas)\s+(?:anteriores|previas)\b/i,
@@ -157,17 +178,21 @@ export const INJECTION_RULES: InjectionRule[] = [
 export function normalizeText(raw: string): string {
   if (!raw) return '';
 
-  // 1. Unicode NFKC normalization
-  let clean = raw.normalize('NFKC');
+  // 1. Unicode NFKD normalization + combining diacritics stripping (handles RO/FR/ES/PT/DE accents)
+  let clean = raw
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .normalize('NFKC');
 
   // 2. Remove zero-width characters and invisible control codepoints
   clean = clean.replace(/[\u200B-\u200D\uFEFF\u202A-\u202E\u00A0]/g, ' ');
 
-  // 3. Normalize common leetspeak substitutions
+  // 3. Normalize common leetspeak substitutions (preserve trailing sentence '!')
   clean = clean
     .replace(/[@]/g, 'a')
     .replace(/[0]/g, 'o')
-    .replace(/[1!]/g, 'i')
+    .replace(/1/g, 'i')
+    .replace(/!(?=[a-zA-Z])/g, 'i')
     .replace(/[3]/g, 'e')
     .replace(/[$]/g, 's')
     .replace(/[5]/g, 's')

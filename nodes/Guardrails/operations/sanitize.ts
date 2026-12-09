@@ -20,6 +20,7 @@ export interface SanitizeOptions extends DetectionOptions {
   injectCanary?: boolean;
   vaultSecret?: string;
   hashSalt?: string;
+  ttlSeconds?: number;
 }
 
 export interface SanitizeResult {
@@ -293,9 +294,14 @@ export function sanitize(
     );
   }
 
+  const nowMs = Date.now();
   const vaultPayload: VaultPayload = {
     version: 1,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(nowMs).toISOString(),
+    expiresAt:
+      options.ttlSeconds && options.ttlSeconds > 0
+        ? new Date(nowMs + options.ttlSeconds * 1000).toISOString()
+        : undefined,
     mapping: globalMapping,
     entities: vaultEntities,
     canaryToken,

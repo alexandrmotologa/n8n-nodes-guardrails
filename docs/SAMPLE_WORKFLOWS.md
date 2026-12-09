@@ -1,12 +1,12 @@
 # Sample Workflows and Integration Guide
 
-This guide describes how to integrate `n8n-nodes-guardrails` into your n8n workflows.
+This guide describes how to integrate `n8n-nodes-guardrails` into your n8n workflows or export a pre-configured workflow JSON directly from the interactive playground (`apps/playground`).
 
 ---
 
 ## Pattern 1: Bidirectional PII Sanitization and Rehydration
 
-In this pattern, raw customer data is sanitized before passing to an OpenAI model, and the model's response is rehydrated with original data before reaching the customer.
+In this pattern, raw customer data or EU/RO B2B invoices are sanitized before passing to an LLM node, and the model's response is rehydrated with original values before reaching the customer.
 
 ```
 [ Inbound Webhook ]
@@ -17,7 +17,7 @@ In this pattern, raw customer data is sanitized before passing to an OpenAI mode
       (Safe)
         │
         ▼
-[ OpenAI Model / LangChain ]
+[ OpenAI / Anthropic / Gemini Model ]
         │
         ▼
 [ AI Guardrails: Rehydrate ]
@@ -29,16 +29,11 @@ In this pattern, raw customer data is sanitized before passing to an OpenAI mode
 ### Configuration Steps
 1. Place the **AI Guardrails** node immediately after your webhook or trigger.
 2. Set **Operation** to `Mask PII & Check Safety`.
-3. Set **Input Text** to `={{ $json.body.message }}`.
-4. Set **Masking Strategy** to `Synthetic Tokens (Reversible, e.g. {{EMAIL_1}})`.
-5. Connect Output 0 (Safe Output) to your LLM node (OpenAI, Anthropic, or Gemini).
-6. Connect Output 1 (Blocked / Alert) to an alert channel (Slack, Telegram, or audit logger).
-7. In your LLM node, pass the `{{ $json.sanitizedText }}` field as prompt input.
-8. Add a second **AI Guardrails** node after the LLM.
-9. Set **Operation** to `Rehydrate PII`.
-10. Set **Masked Text** to `={{ $json.text }}` (or LLM output field).
-11. Set **PII Vault Token** to `={{ $('Sanitize').item.json.piiVault }}`.
-12. Output now contains `restoredText` with all synthetic tokens replaced by real values.
+3. Set **Input Source** to `Text String` or `JSON Object / Array` (deep recursive traversal preserves object keys while masking string leaves).
+4. Set **Masking Strategy** to `Synthetic Tokens (Reversible, e.g. {{EMAIL_1}})` and enable **Deterministic Tokenization**.
+5. Optionally select **National ID Regions** (`RO_CNP`, `US_SSN`) and **Pattern Packs** (`eu_invoice`, `dev_secrets`).
+6. Connect Output 0 (Safe Output) to your LLM node and Output 1 (Blocked / Alert) to an alert channel.
+7. Add a second **AI Guardrails** node after the LLM with **Operation** set to `Rehydrate PII`, passing `={{ $json.text }}` and `={{ $('Sanitize').item.json.piiVault }}`.
 
 ---
 
@@ -47,20 +42,19 @@ In this pattern, raw customer data is sanitized before passing to an OpenAI mode
 When building autonomous agents with loop cycles, place the Circuit Breaker inside the loop.
 
 ### Configuration Steps
-1. Insert **AI Guardrails** at the start of your loop iteration.
+1. Insert **AI Guardrails** at the start of each loop iteration.
 2. Set **Operation** to `Enforce Cost & Loop Limit`.
-3. Set **Model** to your LLM (e.g. `GPT-4o`).
-4. Set **Prompt Tokens** and **Completion Tokens** from previous step outputs.
+3. Choose your model (`GPT-4o`, `Claude 3.7 Sonnet`, `Gemini 2.0 Flash`, `DeepSeek-R1`, or custom rates).
+4. Pass `Prompt Tokens`, `Cached Prompt Tokens`, `Completion Tokens`, and `Reasoning / Thinking Tokens`.
 5. Set **Current Iteration Count** to `={{ $runIndex + 1 }}`.
-6. Set **Max Cost Limit ($ USD)** to your budget (e.g. `0.25`).
-7. Set **Max Iteration Depth** to `5`.
-8. Connect Output 0 to the next agent tool step, and Output 1 to a graceful exit node.
+6. Configure **Max Cost Limit ($ USD)** (e.g. `0.25`) and **Max Iteration Depth** (e.g. `10`).
+7. Route Output 0 to the next agent step and Output 1 to a graceful stop/alert handler.
 
 ---
 
 ## Pattern 3: PII Audit & Compliance Workflow
 
-Use this pattern to audit incoming CRM records or database entries for GDPR and PCI-DSS compliance without altering the data.
+Inspect incoming CRM records or database entries for GDPR and PCI-DSS compliance without mutating the payload.
 
 ```
 [ Database / CRM Trigger ]
@@ -76,19 +70,23 @@ Use this pattern to audit incoming CRM records or database entries for GDPR and 
 1. Add an **AI Guardrails** node connected to your database trigger.
 2. Set **Operation** to `Audit PII & Compliance Report`.
 3. Set **Input Source** to `JSON Object / Array` and pass `={{ $json }}`.
-4. Enable all desired detectors (Credit Cards, IBAN, National IDs, Emails).
-5. Downstream nodes can route based on `{{ $json.gdprRiskLevel }}` or `{{ $json.pciDssImpact }}`.
+4. Enable desired detectors and compliance pattern packs (`eu_invoice`, `dev_secrets`).
+5. Downstream nodes can branch on `{{ $json.gdprRiskLevel }}` and `{{ $json.pciDssImpact }}`.
 
 ---
 
 ## Pattern 4: Defensive Prompt Framing Workflow
 
-When dealing with untrusted user input that will be concatenated into a larger system prompt, wrap the user content in defensive boundaries.
+Wrap untrusted user submissions in defensive XML, Markdown, or JSON schema boundaries before prompt concatenation.
 
 ### Configuration Steps
-1. Add an **AI Guardrails** node before the LLM prompt construction step.
-2. Set **Operation** to `Defensive Prompt Wrapper`.
-3. Set **Prompt Text to Wrap** to `={{ $json.query }}`.
-4. Set **Framing Style** to `XML Boundary (Recommended for Claude / Gemini)`.
-5. Set **Enforce Sandwich Defense** to `true`.
-6. Pass `{{ $json.wrappedPrompt }}` into your model input template.
+1. Add an **AI Guardrails** node before the LLM prompt step with **Operation** set to `Defensive Prompt Wrapper`.
+2. Set **Prompt Text to Wrap** to `={{ $json.query }}`.
+3. Choose **Framing Style** (`XML Boundary`, `Markdown Boundary`, or `JSON Schema Envelope`) and enable **Enforce Sandwich Defense**.
+4. Pass `{{ $json.wrappedPrompt }}` into your model prompt template.
+
+---
+
+## Exporting Configured Workflows from the Playground
+
+In the interactive workbench (`apps/playground`), configure any preset scenario, token format, sensitivity, pattern packs, and budget ceiling, then click **Export n8n JSON** to download a ready-to-import workflow file compatible with n8n.

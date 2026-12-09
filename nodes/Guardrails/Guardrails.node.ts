@@ -12,7 +12,7 @@ import { checkInjection, InjectionSensitivity } from './operations/injection_che
 import { evaluateCircuitBreaker, CircuitBreakerOptions } from './operations/circuit_breaker';
 import { auditPii, AuditOptions } from './operations/audit';
 import { wrapPrompt, FramingStyle, WrapPromptOptions } from './operations/wrap_prompt';
-import { CustomPattern, TokenFormat } from './utils/pii_patterns';
+import { CustomPattern, NationalIdRegion, PatternPack, TokenFormat } from './utils/pii_patterns';
 
 export class Guardrails implements INodeType {
   description: INodeTypeDescription = {
@@ -340,6 +340,39 @@ export class Guardrails implements INodeType {
           },
         },
         description: 'Whether to detect US Social Security numbers and Romanian CNP identifiers with checksum validation',
+      },
+      {
+        displayName: 'National ID Regions',
+        name: 'nationalIdRegions',
+        type: 'multiOptions',
+        default: ['RO_CNP', 'US_SSN'],
+        displayOptions: {
+          show: {
+            operation: ['sanitize', 'audit'],
+            detectNationalId: [true],
+          },
+        },
+        options: [
+          { name: 'Romanian CNP (RO)', value: 'RO_CNP' },
+          { name: 'US Social Security Number (US)', value: 'US_SSN' },
+        ],
+        description: 'Country-specific national ID validators to enable',
+      },
+      {
+        displayName: 'Pattern Packs',
+        name: 'patternPacks',
+        type: 'multiOptions',
+        default: [],
+        displayOptions: {
+          show: {
+            operation: ['sanitize', 'audit'],
+          },
+        },
+        options: [
+          { name: 'EU Invoice & Tax IDs (CUI/CIF, EU VAT)', value: 'eu_invoice' },
+          { name: 'Developer Secrets (JWT, Slack Tokens)', value: 'dev_secrets' },
+        ],
+        description: 'Optional domain-specific compliance pattern packs',
       },
       {
         displayName: 'Detect IP Addresses',
@@ -785,6 +818,8 @@ export class Guardrails implements INodeType {
           const detectEmail = this.getNodeParameter('detectEmail', i, true) as boolean;
           const detectPhone = this.getNodeParameter('detectPhone', i, true) as boolean;
           const detectNationalId = this.getNodeParameter('detectNationalId', i, true) as boolean;
+          const nationalIdRegions = this.getNodeParameter('nationalIdRegions', i, ['RO_CNP', 'US_SSN']) as NationalIdRegion[];
+          const patternPacks = this.getNodeParameter('patternPacks', i, []) as PatternPack[];
           const detectIpAddress = this.getNodeParameter('detectIpAddress', i, true) as boolean;
           const detectSecrets = this.getNodeParameter('detectSecrets', i, true) as boolean;
 
@@ -807,6 +842,8 @@ export class Guardrails implements INodeType {
             detectEmail,
             detectPhone,
             detectNationalId,
+            nationalIdRegions,
+            patternPacks,
             detectIpAddress,
             detectSecrets,
             customPatterns,
@@ -1034,6 +1071,8 @@ export class Guardrails implements INodeType {
           const detectEmail = this.getNodeParameter('detectEmail', i, true) as boolean;
           const detectPhone = this.getNodeParameter('detectPhone', i, true) as boolean;
           const detectNationalId = this.getNodeParameter('detectNationalId', i, true) as boolean;
+          const nationalIdRegions = this.getNodeParameter('nationalIdRegions', i, ['RO_CNP', 'US_SSN']) as NationalIdRegion[];
+          const patternPacks = this.getNodeParameter('patternPacks', i, []) as PatternPack[];
           const detectIpAddress = this.getNodeParameter('detectIpAddress', i, true) as boolean;
           const detectSecrets = this.getNodeParameter('detectSecrets', i, true) as boolean;
 
@@ -1049,6 +1088,8 @@ export class Guardrails implements INodeType {
             detectEmail,
             detectPhone,
             detectNationalId,
+            nationalIdRegions,
+            patternPacks,
             detectIpAddress,
             detectSecrets,
             customPatterns,

@@ -13,13 +13,18 @@ Security updates are provided for the following releases:
 ## Threat Model and Security Considerations
 
 ### 1. Inbound PII Masking
-The node strips sensitive identifiers before data reaches third-party LLM providers. However, guardrails should be part of a defense-in-depth approach. Users should ensure TLS is enforced on all webhook endpoints and database connections.
+The node strips sensitive identifiers (payment cards, IBANs, national IDs, emails, phones, and API keys for OpenAI, Anthropic, Google Gemini, Stripe, AWS, and GitHub) before data reaches third-party LLM providers. Guardrails should operate as one layer in a defense-in-depth architecture with TLS enforced on all webhook endpoints and downstream connectors.
 
-### 2. Vault Token Confidentiality
-The `piiVault` string contains encrypted entity mappings. While AES-256-GCM protects the contents against unauthorized decryption and tampering, the token string should not be logged to public observability systems. When working with regulated data (GDPR, HIPAA, PCI-DSS), specify a strong passphrase in the `vaultSecret` parameter.
+### 2. Vault Token Confidentiality & Expiration
+The `piiVault` string contains authenticated AES-256-GCM entity mappings (`v1.<iv>.<tag>.<ciphertext>`). While GCM protects contents against unauthorized decryption and tampering, do not log vault strings to public observability systems. For regulated workloads (GDPR, HIPAA, PCI-DSS), provide a strong `vaultSecret` passphrase and configure `ttlSeconds` / `maxAgeSeconds` to bound vault lifetimes.
 
 ### 3. Prompt Injection Defense
-Heuristic injection scanning detects known adversarial patterns, jailbreak frameworks, and encoding tricks. Adversaries continuously invent new prompt variations. For high-privilege tool execution, combine this node with human-in-the-loop approvals.
+Heuristic injection scanning detects adversarial patterns, jailbreak personas, delimiter breakouts, base64 payloads, and multilingual overrides across English, Romanian, Spanish, French, German, Italian, and Portuguese. For high-privilege tool calls, pair automated guardrails with human-in-the-loop approvals.
+
+### 4. Interactive Playground Guardrails
+- All `/api/guardrails/*` Node.js serverless endpoints enforce a hard `16 KB` (`16,384` bytes) request body limit (`413 Payload Too Large`) to prevent memory or compute abuse.
+- Core playground demos run 100% locally without external LLM API keys or server-side key storage.
+- The optional Client-Only BYOK OpenAI integration sends requests directly from the visitor's browser to OpenAI without transmitting API keys to playground serverless routes.
 
 ---
 

@@ -20,6 +20,9 @@ export interface DetectedEntity {
   customLabel?: string;
 }
 
+export type NationalIdRegion = 'RO_CNP' | 'US_SSN';
+export type PatternPack = 'eu_invoice' | 'dev_secrets';
+
 export interface CustomPattern {
   name: string;
   regex: string;
@@ -135,17 +138,25 @@ export function isValidSsn(ssn: string): boolean {
 // Regex definitions
 const REGEX_EMAIL = /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g;
 const REGEX_PHONE = /(?:\b|\+)(?:\d{1,3}[-.\s]?)?\(?\d{2,4}\)?[-.\s]?\d{3,4}[-.\s]?\d{3,4}\b/g;
-const REGEX_CARD_CANDIDATE = /\b(?:\d[ -]*?){13,19}\b/g;
+const REGEX_CARD_CANDIDATE = /\b\d(?:[ -]?\d){12,18}\b/g;
 const REGEX_IBAN_CANDIDATE = /\b[A-Za-z]{2}\d{2}(?:[A-Za-z0-9]{11,30}|(?: [A-Za-z0-9]{4}){2,7}(?: [A-Za-z0-9]{1,4})?)\b/g;
 const REGEX_US_SSN_CANDIDATE = /\b\d{3}[-\s]\d{2}[-\s]\d{4}\b/g;
 const REGEX_RO_CNP_CANDIDATE = /\b[1-8]\d{12}\b/g;
 const REGEX_IPV4 = /\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\b/g;
 const REGEX_IPV6 = /\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b|\b(?:[0-9a-fA-F]{1,4}:){1,7}:[0-9a-fA-F]{1,4}\b|\b::(?:[0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{1,4}\b/g;
 const REGEX_OPENAI_KEY = /\bsk-(?:proj-|admin-)?[a-zA-Z0-9_-]{20,}\b/g;
+const REGEX_ANTHROPIC_KEY = /\bsk-ant-(?:api\d{2}-)?[a-zA-Z0-9_-]{20,}\b/g;
+const REGEX_GOOGLE_API_KEY = /\bAIza[0-9A-Za-z_-]{30,}\b/g;
+const REGEX_STRIPE_KEY = /\b(?:sk|rk)_live_[0-9A-Za-z]{20,}\b/g;
 const REGEX_AWS_KEY = /\bAKIA[0-9A-Z]{16}\b/g;
 const REGEX_GITHUB_TOKEN = /\b(?:ghp|gho|ghu|ghs|ghr)_[a-zA-Z0-9]{36}\b/g;
 const REGEX_BEARER = /\bBearer\s+[a-zA-Z0-9_\-\.]{25,}\b/g;
 const REGEX_PRIVATE_KEY = /-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]+?-----END [A-Z ]+ PRIVATE KEY-----/g;
+
+const REGEX_EU_VAT = /\b(?:RO|DE|FR|ES|IT|NL|PL|BE|AT)\s?\d{8,12}\b/g;
+const REGEX_RO_CUI = /\b(?:CUI|CIF)\s*:?\s*(?:RO)?\s?\d{2,10}\b/gi;
+const REGEX_JWT_TOKEN = /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
+const REGEX_SLACK_TOKEN = /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g;
 
 export interface DetectionOptions {
   detectCreditCards?: boolean;
@@ -153,8 +164,10 @@ export interface DetectionOptions {
   detectEmail?: boolean;
   detectPhone?: boolean;
   detectNationalId?: boolean;
+  nationalIdRegions?: NationalIdRegion[];
   detectIpAddress?: boolean;
   detectSecrets?: boolean;
+  patternPacks?: PatternPack[];
   customPatterns?: CustomPattern[];
   allowlist?: string[];
 }
@@ -208,10 +221,15 @@ export function detectPiiEntities(text: string, options: DetectionOptions = {}):
     detectEmail = true,
     detectPhone = true,
     detectNationalId = true,
+    nationalIdRegions,
     detectIpAddress = true,
     detectSecrets = true,
+    patternPacks = [],
     customPatterns = [],
   } = options;
+
+  const activeRegions: NationalIdRegion[] =
+    nationalIdRegions && nationalIdRegions.length > 0 ? nationalIdRegions : ['RO_CNP', 'US_SSN'];
 
   const rawEntities: DetectedEntity[] = [];
 
@@ -284,30 +302,35 @@ export function detectPiiEntities(text: string, options: DetectionOptions = {}):
 
   // 5. National IDs (US SSN and RO CNP)
   if (detectNationalId) {
-    let match: RegExpExecArray | null;
-    const ssnRegex = new RegExp(REGEX_US_SSN_CANDIDATE.source, 'g');
-    while ((match = ssnRegex.exec(text)) !== null) {
-      if (isValidSsn(match[0])) {
-        rawEntities.push({
-          type: 'US_SSN',
-          original: match[0],
-          startIndex: match.index,
-          endIndex: match.index + match[0].length,
-          confidence: 0.95,
-        });
+    if (activeRegions.includes('US_SSN')) {
+      let match: RegExpExecArray | null;
+      const ssnRegex = new RegExp(REGEX_US_SSN_CANDIDATE.source, 'g');
+      while ((match = ssnRegex.exec(text)) !== null) {
+        if (isValidSsn(match[0])) {
+          rawEntities.push({
+            type: 'US_SSN',
+            original: match[0],
+            startIndex: match.index,
+            endIndex: match.index + match[0].length,
+            confidence: 0.95,
+          });
+        }
       }
     }
 
-    const cnpRegex = new RegExp(REGEX_RO_CNP_CANDIDATE.source, 'g');
-    while ((match = cnpRegex.exec(text)) !== null) {
-      if (isValidCnp(match[0])) {
-        rawEntities.push({
-          type: 'RO_CNP',
-          original: match[0],
-          startIndex: match.index,
-          endIndex: match.index + match[0].length,
-          confidence: 0.99,
-        });
+    if (activeRegions.includes('RO_CNP')) {
+      let match: RegExpExecArray | null;
+      const cnpRegex = new RegExp(REGEX_RO_CNP_CANDIDATE.source, 'g');
+      while ((match = cnpRegex.exec(text)) !== null) {
+        if (isValidCnp(match[0])) {
+          rawEntities.push({
+            type: 'RO_CNP',
+            original: match[0],
+            startIndex: match.index,
+            endIndex: match.index + match[0].length,
+            confidence: 0.99,
+          });
+        }
       }
     }
   }
@@ -341,7 +364,10 @@ export function detectPiiEntities(text: string, options: DetectionOptions = {}):
   // 7. API Keys and Tokens
   if (detectSecrets) {
     const secretRegexes: Array<{ regex: RegExp; type: PiiEntityType }> = [
+      { regex: new RegExp(REGEX_ANTHROPIC_KEY.source, 'g'), type: 'API_KEY' },
       { regex: new RegExp(REGEX_OPENAI_KEY.source, 'g'), type: 'API_KEY' },
+      { regex: new RegExp(REGEX_GOOGLE_API_KEY.source, 'g'), type: 'API_KEY' },
+      { regex: new RegExp(REGEX_STRIPE_KEY.source, 'g'), type: 'API_KEY' },
       { regex: new RegExp(REGEX_AWS_KEY.source, 'g'), type: 'API_KEY' },
       { regex: new RegExp(REGEX_GITHUB_TOKEN.source, 'g'), type: 'API_KEY' },
       { regex: new RegExp(REGEX_BEARER.source, 'g'), type: 'API_KEY' },
@@ -380,13 +406,66 @@ export function detectPiiEntities(text: string, options: DetectionOptions = {}):
     }
   }
 
-  // 9. Custom User Patterns
+  // 9. Built-in Pattern Packs (EU Invoice / Developer Secrets)
+  if (patternPacks.includes('eu_invoice')) {
+    const cuiRegex = new RegExp(REGEX_RO_CUI.source, 'gi');
+    let match: RegExpExecArray | null;
+    while ((match = cuiRegex.exec(text)) !== null) {
+      rawEntities.push({
+        type: 'CUSTOM',
+        customLabel: 'RO_CUI',
+        original: match[0],
+        startIndex: match.index,
+        endIndex: match.index + match[0].length,
+        confidence: 0.92,
+      });
+    }
+
+    const vatRegex = new RegExp(REGEX_EU_VAT.source, 'g');
+    while ((match = vatRegex.exec(text)) !== null) {
+      rawEntities.push({
+        type: 'CUSTOM',
+        customLabel: 'EU_VAT',
+        original: match[0],
+        startIndex: match.index,
+        endIndex: match.index + match[0].length,
+        confidence: 0.9,
+      });
+    }
+  }
+
+  if (patternPacks.includes('dev_secrets')) {
+    const devRegexes: Array<{ regex: RegExp; type: PiiEntityType; label?: string }> = [
+      { regex: new RegExp(REGEX_JWT_TOKEN.source, 'g'), type: 'SECRET', label: 'JWT_TOKEN' },
+      { regex: new RegExp(REGEX_SLACK_TOKEN.source, 'g'), type: 'API_KEY', label: 'SLACK_TOKEN' },
+    ];
+    for (const item of devRegexes) {
+      let match: RegExpExecArray | null;
+      while ((match = item.regex.exec(text)) !== null) {
+        rawEntities.push({
+          type: item.type,
+          customLabel: item.label,
+          original: match[0],
+          startIndex: match.index,
+          endIndex: match.index + match[0].length,
+          confidence: 0.97,
+        });
+      }
+    }
+  }
+
+  // 10. Custom User Patterns (with zero-length match guard)
   if (customPatterns && customPatterns.length > 0) {
     for (const custom of customPatterns) {
+      if (!custom.regex) continue;
       try {
         const regex = new RegExp(custom.regex, 'g');
         let match: RegExpExecArray | null;
         while ((match = regex.exec(text)) !== null) {
+          if (match[0].length === 0) {
+            regex.lastIndex++;
+            continue;
+          }
           rawEntities.push({
             type: 'CUSTOM',
             customLabel: custom.name.toUpperCase().replace(/[^A-Z0-9_]/g, '_'),

@@ -26,11 +26,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck
+      - name: Typecheck core package
         run: npm run typecheck
 
       - name: Run Vitest tests
         run: npm test
 
-      - name: Build package
+      - name: Build core package
         run: npm run build
+
+      - name: Install playground dependencies
+        run: npm --prefix apps/playground ci
+
+      - name: Typecheck playground
+        run: npm --prefix apps/playground run typecheck
+
+      - name: Build playground
+        run: npm --prefix apps/playground run build
