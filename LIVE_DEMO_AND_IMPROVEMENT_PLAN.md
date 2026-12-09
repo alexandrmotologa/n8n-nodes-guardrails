@@ -83,8 +83,8 @@ Design a dark-mode security workbench UI (`max-w-7xl`, responsive down to 390px 
 ---
 
 ## 5. Verification Checklist (Definition of Done)
-- [ ] `npm test` (64+ tests + new recursive JSON/CNP tests) passes with 0 failures.
-- [ ] `npm run build` produces clean `dist/` without breaking `n8n` node loading.
-- [ ] `apps/playground` builds cleanly and deploys to Vercel Free Tier with zero server errors on `/api/guardrails/*`.
-- [ ] Live Vercel URL returns HTTP 200 and passes end-to-end Playwright verification across all 4 preset scenarios on both `1440x900` and `390x844` viewports.
-- [ ] `README.md` top header updated with the live Vercel URL and verified benchmark metrics.
+- [x] `npm test` (64+ tests + new recursive JSON/CNP/TTL/diacritic tests — 74 passed across 12 suites) passes with 0 failures.
+- [x] `npm run build` produces clean `dist/` without breaking `n8n` node loading.
+- [x] `apps/playground` builds cleanly and deploys to Vercel Free Tier with zero server errors on `/api/guardrails/*`.
+- [x] Live Vercel URL returns HTTP 200 and passes end-to-end Playwright verification across all 4 preset scenarios on both `1440x900` and `390x844` viewports.
+- [x] `README.md` top header updated with the live Vercel URL and verified benchmark metrics.
