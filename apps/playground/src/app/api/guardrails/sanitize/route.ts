@@ -19,6 +19,8 @@ interface SanitizeRequestBody {
   tokenFormat?: TokenFormat;
   deterministicTokens?: boolean;
   injectCanary?: boolean;
+  ttlSeconds?: number;
+  keyId?: string;
   secret?: string;
   allowlist?: string[];
   includePaths?: string[];
@@ -48,6 +50,8 @@ export async function POST(req: Request) {
     tokenFormat: body.tokenFormat ?? 'mustache',
     deterministicTokens: body.deterministicTokens ?? true,
     injectCanary: body.injectCanary ?? false,
+    ttlSeconds: body.ttlSeconds,
+    vaultKeyId: body.keyId || undefined,
     vaultSecret: body.secret || undefined,
     allowlist: body.allowlist,
     includePaths: body.includePaths,

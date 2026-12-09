@@ -19,6 +19,7 @@ export interface SanitizeOptions extends DetectionOptions {
   excludePaths?: string[];
   injectCanary?: boolean;
   vaultSecret?: string;
+  vaultKeyId?: string;
   hashSalt?: string;
   ttlSeconds?: number;
 }
@@ -296,7 +297,8 @@ export function sanitize(
 
   const nowMs = Date.now();
   const vaultPayload: VaultPayload = {
-    version: 1,
+    version: options.vaultKeyId ? 2 : 1,
+    keyId: options.vaultKeyId,
     createdAt: new Date(nowMs).toISOString(),
     expiresAt:
       options.ttlSeconds && options.ttlSeconds > 0
@@ -307,7 +309,9 @@ export function sanitize(
     canaryToken,
   };
 
-  const piiVault = encryptVault(vaultPayload, options.vaultSecret);
+  const piiVault = encryptVault(vaultPayload, options.vaultSecret, {
+    keyId: options.vaultKeyId,
+  });
 
   return {
     sanitizedText,

@@ -21,7 +21,7 @@ export interface DetectedEntity {
 }
 
 export type NationalIdRegion = 'RO_CNP' | 'US_SSN';
-export type PatternPack = 'eu_invoice' | 'dev_secrets';
+export type PatternPack = 'eu_invoice' | 'dev_secrets' | 'high_entropy';
 
 export interface CustomPattern {
   name: string;
@@ -147,7 +147,7 @@ const REGEX_IPV6 = /\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b|\b(?:[0-9a-fA-F
 const REGEX_OPENAI_KEY = /\bsk-(?:proj-|admin-)?[a-zA-Z0-9_-]{20,}\b/g;
 const REGEX_ANTHROPIC_KEY = /\bsk-ant-(?:api\d{2}-)?[a-zA-Z0-9_-]{20,}\b/g;
 const REGEX_GOOGLE_API_KEY = /\bAIza[0-9A-Za-z_-]{30,}\b/g;
-const REGEX_STRIPE_KEY = /\b(?:sk|rk)_live_[0-9A-Za-z]{20,}\b/g;
+const REGEX_STRIPE_KEY = /\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z_]{16,}\b/g;
 const REGEX_AWS_KEY = /\bAKIA[0-9A-Z]{16}\b/g;
 const REGEX_GITHUB_TOKEN = /\b(?:ghp|gho|ghu|ghs|ghr)_[a-zA-Z0-9]{36}\b/g;
 const REGEX_BEARER = /\bBearer\s+[a-zA-Z0-9_\-\.]{25,}\b/g;
@@ -158,6 +158,28 @@ const REGEX_RO_CUI = /\b(?:CUI|CIF)\s*:?\s*(?:RO)?\s?\d{2,10}\b/gi;
 const REGEX_JWT_TOKEN = /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
 const REGEX_SLACK_TOKEN = /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g;
 
+const REGEX_HIGH_ENTROPY_CANDIDATE = /\b[A-Za-z0-9+/=_-]{24,80}\b/g;
+const SECRET_CONTEXT_KEYWORDS = /\b(?:secret|token|key|password|passwd|credential|auth|bearer|apikey|api_key|access|entropy)\b/i;
+
+/**
+ * Calculates Shannon entropy (bits per character) for secret detection.
+ */
+export function calculateShannonEntropy(str: string): number {
+  if (!str || str.length === 0) return 0;
+  const freq = new Map<string, number>();
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    freq.set(ch, (freq.get(ch) || 0) + 1);
+  }
+  let entropy = 0;
+  const len = str.length;
+  for (const count of freq.values()) {
+    const p = count / len;
+    entropy -= p * Math.log2(p);
+  }
+  return entropy;
+}
+
 export interface DetectionOptions {
   detectCreditCards?: boolean;
   detectIban?: boolean;
@@ -167,6 +189,7 @@ export interface DetectionOptions {
   nationalIdRegions?: NationalIdRegion[];
   detectIpAddress?: boolean;
   detectSecrets?: boolean;
+  detectHighEntropySecrets?: boolean;
   patternPacks?: PatternPack[];
   customPatterns?: CustomPattern[];
   allowlist?: string[];
@@ -224,6 +247,7 @@ export function detectPiiEntities(text: string, options: DetectionOptions = {}):
     nationalIdRegions,
     detectIpAddress = true,
     detectSecrets = true,
+    detectHighEntropySecrets = false,
     patternPacks = [],
     customPatterns = [],
   } = options;
@@ -454,7 +478,32 @@ export function detectPiiEntities(text: string, options: DetectionOptions = {}):
     }
   }
 
-  // 10. Custom User Patterns (with zero-length match guard)
+  // 10. High-Entropy Unknown Secrets (opt-in or via 'high_entropy' pack)
+  if (detectHighEntropySecrets || patternPacks.includes('high_entropy')) {
+    const entropyRegex = new RegExp(REGEX_HIGH_ENTROPY_CANDIDATE.source, 'g');
+    let match: RegExpExecArray | null;
+    while ((match = entropyRegex.exec(text)) !== null) {
+      const candidate = match[0];
+      const hasMixedClasses =
+        /[a-z]/.test(candidate) && /[A-Z]/.test(candidate) && /[0-9+/]/.test(candidate);
+      if (!hasMixedClasses) continue;
+      const windowStart = Math.max(0, match.index - 48);
+      const contextSlice = text.slice(windowStart, match.index);
+      const entropy = calculateShannonEntropy(candidate);
+      if (entropy >= 4.2 && (SECRET_CONTEXT_KEYWORDS.test(contextSlice) || entropy >= 4.6)) {
+        rawEntities.push({
+          type: 'SECRET',
+          customLabel: 'HIGH_ENTROPY_SECRET',
+          original: candidate,
+          startIndex: match.index,
+          endIndex: match.index + candidate.length,
+          confidence: 0.88,
+        });
+      }
+    }
+  }
+
+  // 11. Custom User Patterns (with zero-length match guard)
   if (customPatterns && customPatterns.length > 0) {
     for (const custom of customPatterns) {
       if (!custom.regex) continue;

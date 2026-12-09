@@ -9,13 +9,21 @@ interface RehydrateRequestBody {
   llmOutput?: string | Record<string, unknown> | unknown[];
   vaultToken?: string;
   secret?: string;
+  scanOutputForNewPii?: boolean;
+  redactEgressLeaks?: boolean;
 }
 
 export async function POST(req: Request) {
   const parsed = await parseGuardedJson<RehydrateRequestBody>(req);
   if (!parsed.ok) return parsed.response;
 
-  const { llmOutput, vaultToken, secret } = parsed.data;
+  const {
+    llmOutput,
+    vaultToken,
+    secret,
+    scanOutputForNewPii = true,
+    redactEgressLeaks = true,
+  } = parsed.data;
   if (llmOutput === undefined || llmOutput === null || !vaultToken) {
     return NextResponse.json(
       { error: 'Both "llmOutput" and "vaultToken" are required.' },
@@ -28,6 +36,8 @@ export async function POST(req: Request) {
     const vaultPayload = decryptVault(vaultToken, secret || undefined);
     const result = rehydrate(llmOutput, vaultToken, {
       vaultSecret: secret || undefined,
+      scanOutputForNewPii,
+      redactEgressLeaks,
     });
     const elapsedMs = roundMs(t0);
 
@@ -36,8 +46,11 @@ export async function POST(req: Request) {
       restoredJson: result.restoredJson,
       restoredCount: result.restoredCount,
       canaryTriggered: Boolean(result.canaryLeaked),
+      egressLeakDetected: Boolean(result.egressLeakDetected),
+      egressLeaksCount: result.egressLeaks?.length ?? 0,
       vaultMetadata: {
         version: vaultPayload.version,
+        keyId: vaultPayload.keyId,
         createdAt: vaultPayload.createdAt,
         tokenCount: Object.keys(vaultPayload.mapping).length,
         hasCanary: Boolean(vaultPayload.canaryToken),

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   sanitize,
   rehydrate,
+  createRehydrateStream,
   encryptVault,
   decryptVault,
   checkInjection,
@@ -185,6 +186,92 @@ describe('Engine Barrel Export & Edge Cases', () => {
       expect(decryptVault(vault).mapping['{{EMAIL_1}}']).toBe('expired@example.com');
       expect(() => decryptVault(vault, undefined, { enforceTtl: true })).toThrow(/expired/);
       expect(() => decryptVault(vault, undefined, { maxAgeSeconds: 30 })).toThrow(/maximum allowed age/);
+    });
+  });
+
+  describe('Streaming Rehydration, Egress Scan, Shannon Entropy & Key Rotation', () => {
+    it('restores split tokens across arbitrary streaming chunks without breaking boundaries', () => {
+      const original = 'Wire to RO49AAAA1B31007593840000 and email alice@stream.ro immediately.';
+      const sanitized = sanitize(original, {
+        strategy: 'tokens',
+        tokenFormat: 'mustache',
+        injectCanary: true,
+      });
+
+      const stream = createRehydrateStream(sanitized.piiVault);
+      const masked = sanitized.sanitizedText!;
+      const chunks: string[] = [];
+      for (let i = 0; i < masked.length; i += 3) {
+        chunks.push(masked.slice(i, i + 3));
+      }
+
+      let emitted = '';
+      let restoredTotal = 0;
+      let canarySeen = false;
+      for (const ch of chunks) {
+        const res = stream.push(ch);
+        emitted += res.text;
+        restoredTotal += res.restoredCount;
+        canarySeen = canarySeen || res.canaryLeaked;
+      }
+      const tail = stream.flush();
+      emitted += tail.text;
+      restoredTotal += tail.restoredCount;
+      canarySeen = canarySeen || tail.canaryLeaked;
+
+      expect(emitted).toBe(masked ? original + ` <!-- canary: ${sanitized.canaryToken} -->` : original);
+      expect(restoredTotal).toBe(2);
+      expect(canarySeen).toBe(true);
+    });
+
+    it('detects and redacts unmapped egress PII leaks during rehydration', () => {
+      const sanitized = sanitize('Hello bob@safe.org', { strategy: 'tokens' });
+      const llmReplyWithHallucinatedLeak =
+        'Sent update to {{EMAIL_1}}. Also found secondary IBAN DE89370400440532013000 in tool logs.';
+
+      const result = rehydrate(llmReplyWithHallucinatedLeak, sanitized.piiVault, {
+        scanOutputForNewPii: true,
+        redactEgressLeaks: true,
+      });
+
+      expect(result.egressLeakDetected).toBe(true);
+      expect(result.egressLeaks?.length).toBe(1);
+      expect(result.restoredText).toContain('bob@safe.org');
+      expect(result.restoredText).toContain('[EGRESS_REDACTED_IBAN]');
+      expect(result.restoredText).not.toContain('DE89370400440532013000');
+    });
+
+    it('detects high-entropy unknown secrets when high_entropy pack is enabled', () => {
+      const credentialSample =
+        'High entropy credential: ' + 'wJalrXUtnFEMI/' + 'K7MDENG/bPxRfiCYEXAMPLEKEY';
+      const report = auditPii(credentialSample, { patternPacks: ['high_entropy'] });
+
+      expect(report.totalEntities).toBeGreaterThanOrEqual(1);
+      expect(report.hasCredentials).toBe(true);
+    });
+
+    it('supports v2 vault key rotation with AAD binding and keyRing lookup', () => {
+      const payload: VaultPayload = {
+        version: 2,
+        createdAt: new Date().toISOString(),
+        mapping: { '{{EMAIL_1}}': 'rotated@enterprise.eu' },
+        entities: [],
+      };
+      const keyRing = {
+        'k-2026-11': 'old-secret-rotation-key',
+        'k-2026-12': 'active-secret-rotation-key',
+      };
+
+      const v2Token = encryptVault(payload, keyRing['k-2026-12'], { keyId: 'k-2026-12' });
+      expect(v2Token.startsWith('v2.k-2026-12.')).toBe(true);
+
+      const decrypted = decryptVault(v2Token, undefined, { keyRing });
+      expect(decrypted.keyId).toBe('k-2026-12');
+      expect(decrypted.mapping['{{EMAIL_1}}']).toBe('rotated@enterprise.eu');
+
+      // Swapping keyId in v2 header fails GCM AAD authentication
+      const tamperedHeader = v2Token.replace('v2.k-2026-12.', 'v2.k-2026-11.');
+      expect(() => decryptVault(tamperedHeader, undefined, { keyRing })).toThrow(/Failed to decrypt vault token/);
     });
   });
 });

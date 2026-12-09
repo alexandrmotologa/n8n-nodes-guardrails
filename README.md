@@ -6,7 +6,7 @@
     <a href="https://n8n-nodes-guardrails-playground.vercel.app"><img src="https://img.shields.io/badge/Live%20Interactive%20Playground-No%20Install-00e5a0.svg?style=for-the-badge" alt="Live Interactive Playground"></a>
   </p>
   <p>
-    <a href="https://github.com/alexandrmotologa/n8n-nodes-guardrails/actions"><img src="https://img.shields.io/badge/tests-74%20passed-00e5a0.svg?style=flat-square" alt="Tests"></a>
+    <a href="https://github.com/alexandrmotologa/n8n-nodes-guardrails/actions"><img src="https://img.shields.io/badge/tests-78%20passed-00e5a0.svg?style=flat-square" alt="Tests"></a>
     <a href="https://www.npmjs.com/package/n8n-nodes-guardrails"><img src="https://img.shields.io/npm/v/n8n-nodes-guardrails.svg?style=flat-square&color=00c2ff" alt="npm version"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-7b61ff.svg?style=flat-square" alt="License"></a>
     <a href="https://n8n.io"><img src="https://img.shields.io/badge/n8n-community%20node-ff6d5a.svg?style=flat-square" alt="n8n Community"></a>
@@ -39,9 +39,9 @@ Test the complete 4-stage Node.js engine directly in your browser without instal
 Deploying Large Language Models in n8n workflows exposes automation pipelines to data privacy risks, injection attacks, and runaway execution costs. `n8n-nodes-guardrails` acts as a security boundary directly before and after model nodes:
 
 - **Inbound PII Sanitization**: Identifies payment cards (Luhn Mod 10), IBANs (ISO 7064 Mod 97), emails, phone numbers, national IDs (US SSN, Romanian CNP), and provider credentials (OpenAI, Anthropic, Google Gemini, Stripe, AWS, GitHub, Bearer, PEM private keys).
-- **Compliance Pattern Packs & Regional Filtering**: Includes opt-in `eu_invoice` (Romanian CUI/CIF and EU VAT IDs) and `dev_secrets` (JWTs and Slack tokens) packs, plus regional National ID selection (`RO_CNP`, `US_SSN`).
+- **Compliance Pattern Packs & Regional Filtering**: Includes opt-in `eu_invoice` (Romanian CUI/CIF and EU VAT IDs), `dev_secrets` (JWTs and Slack tokens), and `high_entropy` (Shannon entropy detector) packs, plus regional National ID selection (`RO_CNP`, `US_SSN`).
 - **Deterministic Entity Mapping & Deep JSON Traversal**: Recursively masks nested JSON objects and arrays while preserving schema keys and reusing identical tokens for duplicate entities.
-- **Outbound Rehydration & Vault TTL**: Restores real values using an authenticated `node:crypto` AES-256-GCM vault with optional `ttlSeconds` / `maxAgeSeconds` expiration enforcement.
+- **Outbound Rehydration, Streaming & Egress Scan**: Restores real values using an authenticated `node:crypto` AES-256-GCM vault (`v1` or `v2` with `keyId`/`keyRing` rotation and optional `ttlSeconds`), supports SSE chunk streaming via `createRehydrateStream`, and optionally scans outbound replies for unmasked PII/credentials (`scanOutputForNewPii`).
 - **Adversarial Injection Scanner**: Uses NFKD diacritic stripping and zero-width normalization to catch jailbreaks, delimiter breakouts, base64 payloads, markdown image exfiltration, and multilingual overrides in English, Romanian, Spanish, French, German, Italian, and Portuguese.
 - **Spend and Loop Circuit Breaker**: Tracks cumulative token counts, prompt cache hits, reasoning tokens, and estimated costs across OpenAI, Anthropic, Google Gemini, and DeepSeek models.
 - **Compliance Auditing**: Compiles GDPR and PCI-DSS readiness reports without mutating underlying payload data.
@@ -64,7 +64,7 @@ Step-by-step cost curve tripping before runaway overspend alongside live `p50`/`
 </p>
 
 ### Verification Suite & Benchmark Output
-12 Vitest suites (74 passing tests) and reproducible 1,000-payload corpus throughput benchmarks (`docs/BENCHMARKS.md`).
+12 Vitest suites (78 passing tests), GuardJail adversarial corpus accuracy (20/20 recall, 0% false positives), and reproducible 1,000-payload throughput benchmarks (`docs/BENCHMARKS.md`).
 <p align="center">
   <img src="docs/images/n8n_nodes_guardrails_terminal.png" alt="Test Execution Suite and Benchmarks" width="900" style="border-radius: 10px;" />
 </p>
@@ -83,11 +83,13 @@ Measured on Node.js v24.12.0 via `npm run benchmark` ([full report in `docs/BENC
 
 | Workload | Throughput (ops/s) | p50 (ms) | p95 (ms) |
 | :--- | ---: | ---: | ---: |
-| Short Chat Round-Trip (Sanitize + AES-256-GCM + Rehydrate) | 11,678 | 0.0702 | 0.1419 |
-| 4KB EU/RO JSON Invoice Deep Redaction (Sanitize + Audit) | 1,427 | 0.5899 | 1.2329 |
-| Multilingual Injection Scan + Sandwich Wrap | 121,390 | 0.0069 | 0.0113 |
-| Spend Circuit Breaker Evaluation | 916,674 | 0.0009 | 0.0010 |
-| ReDoS Pathological String Guard (8KB Noisy Input) | 1,024 | 0.9061 | 1.2294 |
+| Short Chat Round-Trip (Sanitize + AES-256-GCM + Rehydrate) | 10,633 | 0.0733 | 0.1654 |
+| 4KB EU/RO JSON Invoice Deep Redaction (Sanitize + Audit) | 1,668 | 0.5367 | 0.8873 |
+| Multilingual Injection Scan + Sandwich Wrap | 113,121 | 0.0071 | 0.0165 |
+| Spend Circuit Breaker Evaluation | 954,563 | 0.0009 | 0.0010 |
+| ReDoS Pathological String Guard (8KB Noisy Input) | 998 | 0.9208 | 1.3606 |
+
+Adversarial accuracy across the 35-prompt GuardJail benchmark corpus: **20/20 malicious recall (100.0%)**, **0/15 false positives (0.0% FPR)**, **100.0% precision**.
 
 ---
 
@@ -124,7 +126,7 @@ Processes incoming text strings or nested JSON structures before they reach mode
 - Output Routing: Output 0 (Safe Output) and Output 1 (Blocked / Alert).
 
 ### 2. Rehydrate PII (`rehydrate`)
-Restores synthetic placeholders in model responses back to their original values via AES-256-GCM decryption (`v1.<iv>.<tag>.<ciphertext>`). Supports optional `enforceTtl` / `maxAgeSeconds` validation and routes canary leaks to Output 1.
+Restores synthetic placeholders in model responses back to their original values via AES-256-GCM decryption (`v1.<iv>.<tag>.<ciphertext>` or key-rotated `v2.<keyId>.<iv>.<tag>.<ciphertext>`). Supports streaming chunk rehydration (`createRehydrateStream`), optional `enforceTtl` / `maxAgeSeconds` validation, outbound egress PII scanning (`scanOutputForNewPii`), and routes canary or egress leaks to Output 1.
 
 ### 3. Scan Prompt Injection (`injection_check`)
 Standalone injection scanner with Low (0.8), Medium (0.5), and High (0.3) sensitivity thresholds, NFKD diacritic stripping, leetspeak normalization, base64 payload inspection, markdown image exfiltration defense, and multilingual rules (EN, RO, ES, FR, DE, IT, PT).
@@ -179,7 +181,7 @@ An importable n8n workflow file is available in [`workflows/guardrails_example.j
 ## Development, Testing & Local Playground
 
 ```bash
-# Install core dependencies and run 74 Vitest unit & integration tests
+# Install core dependencies and run 78 Vitest unit & integration tests
 npm install
 npm test
 

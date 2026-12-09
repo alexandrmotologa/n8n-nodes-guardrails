@@ -9,6 +9,7 @@ export interface VaultEntity {
 
 export interface VaultPayload {
   version: number;
+  keyId?: string;
   createdAt: string;
   expiresAt?: string;
   mapping: Record<string, string>;
@@ -16,9 +17,14 @@ export interface VaultPayload {
   canaryToken?: string;
 }
 
+export interface EncryptVaultOptions {
+  keyId?: string;
+}
+
 export interface DecryptVaultOptions {
   enforceTtl?: boolean;
   maxAgeSeconds?: number;
+  keyRing?: Record<string, string>;
 }
 
 const DEFAULT_SECRET = 'n8n-guardrails-ephemeral-key-seed-v1';
@@ -28,18 +34,46 @@ function deriveKey(secret?: string): Buffer {
   return crypto.createHash('sha256').update(chosenSecret).digest();
 }
 
+function sanitizeKeyId(keyId?: string): string | undefined {
+  if (!keyId || !keyId.trim()) return undefined;
+  const cleaned = keyId.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 /**
  * Encrypts a vault mapping into a compact authenticated token string.
- * Format: v1.<iv_base64url>.<tag_base64url>.<ciphertext_base64url>
+ * Formats:
+ * - v1.<iv_base64url>.<tag_base64url>.<ciphertext_base64url>
+ * - v2.<keyId>.<iv_base64url>.<tag_base64url>.<ciphertext_base64url> (with keyId bound via GCM AAD)
  */
-export function encryptVault(payload: VaultPayload, secret?: string): string {
+export function encryptVault(
+  payload: VaultPayload,
+  secret?: string,
+  options: EncryptVaultOptions = {},
+): string {
+  const keyId = sanitizeKeyId(options.keyId ?? payload.keyId);
   const key = deriveKey(secret);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
 
-  const jsonString = JSON.stringify(payload);
+  if (keyId) {
+    cipher.setAAD(Buffer.from(keyId, 'utf8'));
+  }
+
+  const finalPayload: VaultPayload = keyId ? { ...payload, version: 2, keyId } : payload;
+  const jsonString = JSON.stringify(finalPayload);
   const ciphertext = Buffer.concat([cipher.update(jsonString, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
+
+  if (keyId) {
+    return [
+      'v2',
+      keyId,
+      iv.toString('base64url'),
+      tag.toString('base64url'),
+      ciphertext.toString('base64url'),
+    ].join('.');
+  }
 
   return [
     'v1',
@@ -50,8 +84,8 @@ export function encryptVault(payload: VaultPayload, secret?: string): string {
 }
 
 /**
- * Decrypts and authenticates a vault token string.
- * Throws an Error if tampered with or corrupted.
+ * Decrypts and authenticates a v1 or v2 (key-rotated) vault token string.
+ * Throws an Error if tampered with, expired, or corrupted.
  */
 export function decryptVault(
   token: string,
@@ -63,11 +97,22 @@ export function decryptVault(
   }
 
   const parts = token.trim().split('.');
-  if (parts.length !== 4 || parts[0] !== 'v1') {
+  let keyId: string | undefined;
+  let ivB64 = '';
+  let tagB64 = '';
+  let ciphertextB64 = '';
+
+  if (parts.length === 4 && parts[0] === 'v1') {
+    [, ivB64, tagB64, ciphertextB64] = parts;
+  } else if (parts.length === 5 && parts[0] === 'v2') {
+    [, keyId, ivB64, tagB64, ciphertextB64] = parts;
+    if (!keyId) {
+      throw new Error('Unsupported or malformed vault token format');
+    }
+  } else {
     throw new Error('Unsupported or malformed vault token format');
   }
 
-  const [, ivB64, tagB64, ciphertextB64] = parts;
   const iv = Buffer.from(ivB64, 'base64url');
   const tag = Buffer.from(tagB64, 'base64url');
   const ciphertext = Buffer.from(ciphertextB64, 'base64url');
@@ -79,8 +124,16 @@ export function decryptVault(
     throw new Error('Invalid authentication tag length');
   }
 
-  const key = deriveKey(secret);
+  const resolvedSecret =
+    keyId && options.keyRing && options.keyRing[keyId] !== undefined
+      ? options.keyRing[keyId]
+      : secret;
+
+  const key = deriveKey(resolvedSecret);
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  if (keyId) {
+    decipher.setAAD(Buffer.from(keyId, 'utf8'));
+  }
   decipher.setAuthTag(tag);
 
   try {

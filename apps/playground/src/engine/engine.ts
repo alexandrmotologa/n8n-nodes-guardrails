@@ -14,8 +14,11 @@ export {
 
 export {
   rehydrate,
+  createRehydrateStream,
   type RehydrateOptions,
   type RehydrateResult,
+  type RehydrateStream,
+  type RehydrateStreamChunkResult,
 } from './operations/rehydrate';
 
 export {
@@ -50,11 +53,13 @@ export {
   decryptVault,
   type VaultEntity,
   type VaultPayload,
+  type EncryptVaultOptions,
   type DecryptVaultOptions,
 } from './utils/crypto';
 
 export {
   detectPiiEntities,
+  calculateShannonEntropy,
   isValidLuhn,
   isValidIban,
   isValidCnp,

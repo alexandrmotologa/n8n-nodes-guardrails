@@ -42,8 +42,11 @@ export interface RehydrateApiResponse {
   restoredJson?: unknown;
   restoredCount: number;
   canaryTriggered: boolean;
+  egressLeakDetected?: boolean;
+  egressLeaksCount?: number;
   vaultMetadata?: {
     version: number;
+    keyId?: string;
     createdAt: string;
     tokenCount: number;
     hasCanary: boolean;

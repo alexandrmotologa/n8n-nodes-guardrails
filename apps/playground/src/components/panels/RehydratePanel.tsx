@@ -218,6 +218,11 @@ export function RehydratePanel({
               >
                 {rehydrateData.canaryTriggered ? 'CANARY LEAK ALERT' : 'Canary Intact'}
               </span>
+              {rehydrateData.egressLeakDetected && (
+                <span className="rounded-md bg-amber-400/20 border border-amber-400/40 px-2.5 py-1 text-xs font-mono text-amber-200 whitespace-nowrap shrink-0">
+                  Egress Leak Redacted ({rehydrateData.egressLeaksCount ?? 1})
+                </span>
+              )}
             </div>
           </div>
 

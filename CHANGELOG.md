@@ -2,6 +2,20 @@
 
 All notable changes to `n8n-nodes-guardrails` will be documented in this file.
 
+## [1.2.0] - 2026-12-09
+
+### Added
+- Interactive Next.js Live Playground (`apps/playground`) deployed to Vercel with Node.js serverless endpoints (`/api/guardrails/*`), OpenAPI 3.1 spec (`/api/guardrails/openapi.json`), batch processing (`/api/guardrails/batch`), and strict 16 KB body protection.
+- Pure TypeScript runtime barrel export (`nodes/Guardrails/engine.ts`) decoupled from `n8n-workflow`.
+- Streaming token rehydration processor (`createRehydrateStream`) buffering partial placeholders split across arbitrary SSE chunks.
+- Egress PII and credential leak scanning (`scanOutputForNewPii`, `redactEgressLeaks`) during rehydration.
+- Vault key rotation (`v2.<keyId>.<iv>.<tag>.<ciphertext>`) with GCM Additional Authenticated Data binding and `keyRing` lookup, plus optional `ttlSeconds` / `maxAgeSeconds` expiration enforcement.
+- Expanded secret detection for Anthropic (`sk-ant-`), Google Gemini (`AIza`), Stripe (`sk_live_` / `sk_test_`), JWT, Slack tokens, plus opt-in Shannon entropy secret detection (`high_entropy`).
+- Compliance pattern packs (`eu_invoice` for RO CUI/CIF and EU VAT, `dev_secrets`, `high_entropy`) and regional National ID filtering (`RO_CNP`, `US_SSN`).
+- Unicode NFKD diacritic stripping in `normalizeText()` and expanded injection rules across Romanian, Italian, Portuguese, and English.
+- Reproducible 1,000-payload latency benchmarks and 35-prompt GuardJail corpus accuracy evaluation in `docs/BENCHMARKS.md`.
+- Expanded Vitest suite to 78 passing tests across 12 suites.
+
 ## [1.1.0] - 2026-11-11
 
 ### Added

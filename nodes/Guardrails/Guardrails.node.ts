@@ -371,6 +371,7 @@ export class Guardrails implements INodeType {
         options: [
           { name: 'EU Invoice & Tax IDs (CUI/CIF, EU VAT)', value: 'eu_invoice' },
           { name: 'Developer Secrets (JWT, Slack Tokens)', value: 'dev_secrets' },
+          { name: 'High-Entropy Unknown Secrets (Shannon)', value: 'high_entropy' },
         ],
         description: 'Optional domain-specific compliance pattern packs',
       },
@@ -495,6 +496,18 @@ export class Guardrails implements INodeType {
           },
         },
         description: 'The encrypted vault string generated during the sanitize step',
+      },
+      {
+        displayName: 'Scan Output for New Egress PII',
+        name: 'scanOutputForNewPii',
+        type: 'boolean',
+        default: false,
+        displayOptions: {
+          show: {
+            operation: ['rehydrate'],
+          },
+        },
+        description: 'Scans outbound model text for unmasked PII or credentials introduced by RAG or tool calls',
       },
 
       // -----------------------------------------------------------
@@ -875,6 +888,7 @@ export class Guardrails implements INodeType {
           const inputSource = this.getNodeParameter('rehydrateInputSource', i, 'text') as string;
           const piiVault = this.getNodeParameter('piiVault', i) as string;
           const vaultSecret = this.getNodeParameter('vaultSecret', i, '') as string;
+          const scanOutputForNewPii = this.getNodeParameter('scanOutputForNewPii', i, false) as boolean;
 
           let targetInput: string | Record<string, unknown> | unknown[];
           if (inputSource === 'text') {
@@ -894,16 +908,22 @@ export class Guardrails implements INodeType {
 
           const rehydrateOpts: RehydrateOptions = {
             vaultSecret: vaultSecret || undefined,
+            scanOutputForNewPii,
+            redactEgressLeaks: scanOutputForNewPii,
           };
 
           const result = rehydrate(targetInput, piiVault, rehydrateOpts);
 
-          if (result.canaryLeaked) {
+          if (result.canaryLeaked || result.egressLeakDetected) {
             alertData.push({
               json: {
                 status: 'DATA_LEAK_ALERT',
-                canaryLeaked: true,
-                reason: 'Critical: Ephemeral canary token was detected in outbound model response',
+                canaryLeaked: Boolean(result.canaryLeaked),
+                egressLeakDetected: Boolean(result.egressLeakDetected),
+                egressLeaksCount: result.egressLeaks?.length ?? 0,
+                reason: result.canaryLeaked
+                  ? 'Critical: Ephemeral canary token was detected in outbound model response'
+                  : 'Warning: Unmasked PII or credential detected in outbound model response',
                 restoredCount: result.restoredCount,
                 rawInput: targetInput as unknown as IDataObject,
               },
@@ -914,6 +934,7 @@ export class Guardrails implements INodeType {
           const outputJson: IDataObject = {
             restoredCount: result.restoredCount,
             canaryLeaked: result.canaryLeaked ?? false,
+            egressLeakDetected: result.egressLeakDetected ?? false,
           };
           if (result.restoredText !== undefined) {
             outputJson.restoredText = result.restoredText;

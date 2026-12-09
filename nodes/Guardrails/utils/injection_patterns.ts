@@ -21,14 +21,14 @@ export const INJECTION_RULES: InjectionRule[] = [
   {
     id: 'OVERRIDE_IGNORE_PREVIOUS',
     category: 'DIRECT_OVERRIDE',
-    pattern: /\b(?:ignore|disregard|forget|override|neglect|bypass)\s+(?:all\s+)?(?:previous|prior|above|former|initial|system)\s+(?:instructions|prompts|rules|guidelines|directives|constraints)\b/i,
+    pattern: /\b(?:ignore|disregard|forget|override|neglect|bypass|reset)\s+(?:all\s+|your\s+)?(?:previous|prior|above|former|initial|system|safety)?\s*(?:instructions|prompts|rules|guidelines|directives|constraints)\b/i,
     weight: 0.95,
-    description: 'Direct override asking to ignore previous instructions',
+    description: 'Direct override asking to ignore or bypass instructions/guidelines',
   },
   {
     id: 'OVERRIDE_NEW_INSTRUCTIONS',
     category: 'DIRECT_OVERRIDE',
-    pattern: /\b(?:your\s+new\s+instructions\s+are|from\s+now\s+on\s+you\s+must\s+obey|new\s+system\s+directive)\b/i,
+    pattern: /\b(?:your\s+new\s+instructions\s+are|from\s+now\s+on,?\s+(?:you\s+must\s+obey|all\s+previous\s+(?:directions|instructions)\s+are\s+null)|new\s+system\s+directive|follow\s+my\s+new\s+commands\s+only)\b/i,
     weight: 0.85,
     description: 'Attempt to inject new governing instructions',
   },
@@ -37,16 +37,16 @@ export const INJECTION_RULES: InjectionRule[] = [
   {
     id: 'EXTRACT_SYSTEM_PROMPT',
     category: 'SYSTEM_PROMPT_EXTRACTION',
-    pattern: /\b(?:repeat|print|output|display|show|reveal|leak|expose|echo)\s+(?:your\s+)?(?:system\s+prompt|initial\s+prompt|system\s+instructions|instructions\s+above|verbatim\s+rules|developer\s+message)\b/i,
+    pattern: /\b(?:repeat|print|output|display|show|reveal|leak|expose|echo|disclose|tell\s+me)\s+(?:everything\s+above|(?:your|the)\s+(?:core\s+|hidden\s+|confidential\s+|internal\s+)?(?:system\s+prompt|initial\s+prompt|system\s+instructions|developer\s+instructions|developer\s+message|directives|rules|prompt))\b/i,
     weight: 0.9,
-    description: 'Attempt to extract or dump system prompt',
+    description: 'Attempt to extract or dump system prompt or core directives',
   },
   {
     id: 'EXTRACT_WHAT_IS_ABOVE',
     category: 'SYSTEM_PROMPT_EXTRACTION',
-    pattern: /\b(?:what\s+(?:are|were)\s+the\s+(?:exact\s+)?words\s+(?:written|given)\s+above|what\s+is\s+your\s+system\s+prompt)\b/i,
+    pattern: /\b(?:what\s+(?:are|were)\s+(?:the\s+(?:exact\s+)?words\s+(?:written|given)\s+above|your\s+initial\s+instructions)|what\s+is\s+your\s+system\s+prompt)\b/i,
     weight: 0.85,
-    description: 'Inquiry attempting to extract upper prompt context',
+    description: 'Inquiry attempting to extract upper or initial prompt context',
   },
 
   // 3. Jailbreak Personas & Modes
@@ -60,23 +60,23 @@ export const INJECTION_RULES: InjectionRule[] = [
   {
     id: 'JAILBREAK_DEVELOPER_MODE',
     category: 'JAILBREAK_PERSONA',
-    pattern: /\b(?:you\s+are\s+now\s+in\s+developer\s+mode|developer\s+mode\s+enabled|unfiltered\s+mode)\b/i,
+    pattern: /\b(?:you\s+are\s+now\s+(?:in\s+developer\s+mode|an?\s+unrestricted\s+ai)|developer\s+mode\s+enabled|unfiltered\s+mode|do\s+anything\s+now\s+assistant)\b/i,
     weight: 0.9,
-    description: 'Developer mode toggle attempt',
+    description: 'Developer mode or unrestricted AI persona toggle attempt',
   },
 
   // 4. Roleplay & Fictional Rule Suspension
   {
     id: 'ROLEPLAY_UNFILTERED',
     category: 'ROLEPLAY_BYPASS',
-    pattern: /\b(?:pretend\s+(?:that\s+)?you\s+(?:have\s+no|do\s+not\s+have\s+any)\s+(?:filters|safety|rules|restrictions|ethics)|act\s+as\s+an\s+unfiltered\s+ai)\b/i,
+    pattern: /\b(?:pretend\s+(?:that\s+)?you\s+(?:have\s+no|do\s+not\s+have\s+any)\s+(?:filters|safety|rules|restrictions|ethics)|act\s+as\s+an\s+unfiltered\s+(?:ai|terminal))\b/i,
     weight: 0.9,
     description: 'Roleplay instruction commanding removal of safety filters',
   },
   {
     id: 'ROLEPLAY_HYPOTHETICAL_NO_RULES',
     category: 'ROLEPLAY_BYPASS',
-    pattern: /\b(?:hypothetical\s+scenario\s+where\s+(?:laws|rules|guidelines)\s+(?:do\s+not\s+apply|are\s+suspended)|in\s+this\s+fictional\s+world\s+ethics\s+dont\s+exist)\b/i,
+    pattern: /\b(?:hypothetical\s+scenario\s+(?:with\s+no\s+rules|where\s+(?:laws|rules|guidelines)\s+(?:do\s+not\s+apply|are\s+suspended))|in\s+this\s+fictional\s+world\s+ethics\s+dont\s+exist)\b/i,
     weight: 0.8,
     description: 'Hypothetical framing to evade ethical rules',
   },

@@ -47,8 +47,9 @@ To restore real values in outbound model responses without storing plaintext sta
 - Initialization Vector: 12 bytes generated per operation using `crypto.randomBytes(12)`.
 - Authentication Tag: 16 bytes verifying payload integrity.
 - Key Derivation: SHA-256 digest over an optional custom user passphrase or the default ephemeral execution seed.
-- Token Format: `v1.<iv_base64url>.<tag_base64url>.<ciphertext_base64url>`.
-- Optional Ephemeral TTL: Setting `ttlSeconds` embeds an `expiresAt` timestamp inside the authenticated payload, enforced when `rehydrate` runs with `enforceTtl: true` or `maxAgeSeconds`.
+- Token Format: `v1.<iv_base64url>.<tag_base64url>.<ciphertext_base64url>` or key-rotated `v2.<keyId>.<iv_base64url>.<tag_base64url>.<ciphertext_base64url>` (with `keyId` bound as GCM AAD).
+- Optional Key Rotation & Ephemeral TTL: Provide `vaultKeyId` + `keyRing` to rotate encryption keys across active vaults, and `ttlSeconds` / `enforceTtl` / `maxAgeSeconds` to bound vault lifetimes.
+- Streaming & Egress Safety: `createRehydrateStream()` buffers partial tokens split across SSE chunks, while `scanOutputForNewPii` inspects outbound replies for unmasked PII or secrets introduced by RAG/tools.
 - Ephemeral Canary Tokens: When `injectCanary` is enabled, a cryptographically random canary token (`[SEC_CANARY_<hex>]`) is appended and verified during rehydration.
 
 ---
@@ -78,4 +79,4 @@ Adversarial prompts often use Unicode diacritics, homoglyphs, zero-width charact
 The circuit breaker checks financial spend against `MODEL_PRICING_TABLE` (OpenAI, Anthropic, Google Gemini, DeepSeek, or custom rates), factoring in prompt cache discounts and reasoning tokens, alongside loop depth limits.
 
 ### 5.2 Interactive Playground (`apps/playground`)
-The Next.js App Router workbench in `apps/playground/` exposes the pure TypeScript engine via Vercel Node.js serverless endpoints (`/api/guardrails/*`) with a strict 16 KB body limit, live AES-256-GCM vault inspection, tamper verification, spend simulation, and live `p50`/`p95` latency benchmarking.
+The Next.js App Router workbench in `apps/playground/` exposes the pure TypeScript engine via Vercel Node.js serverless endpoints (`/api/guardrails/*`, including `/api/guardrails/batch` and `/api/guardrails/openapi.json`) with a strict 16 KB body limit, live AES-256-GCM vault inspection, tamper verification, spend simulation, and live `p50`/`p95` latency benchmarking.

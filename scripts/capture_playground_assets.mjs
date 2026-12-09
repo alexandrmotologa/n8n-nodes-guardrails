@@ -116,7 +116,7 @@ function buildTerminalHtml(testOutput, benchOutput) {
 <body>
   <div class="header">
     <div class="title">n8n-nodes-guardrails | Vitest Suite &amp; Latency Benchmark Output</div>
-    <div class="badge">12 Suites / 74 Passed | Node.js ${escapeHtml(process.version)}</div>
+    <div class="badge">12 Suites / 78 Passed | Node.js ${escapeHtml(process.version)}</div>
   </div>
   <div class="shell"><pre>${combined}</pre></div>
 </body>
